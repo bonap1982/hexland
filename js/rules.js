@@ -3,7 +3,8 @@
 const Rules = {
   // 새 게임: 판의 바깥 꼭짓점 6곳에 두 색을 번갈아 놓는다
   // 막힌 칸은 board에 아예 넣지 않는다 (놓을 수 없고, 점프로 넘어가는 것은 가능)
-  newState(mapId = 'standard') {
+  // first: 먼저 두는 색 (0 파랑, 1 빨강)
+  newState(mapId = 'standard', first = 0) {
     const map = CONFIG.maps[mapId];
     const board = {};
     for (const c of Hex.allCells(map.radius)) if (!map.blocked.includes(c.key)) board[c.key] = null;
@@ -15,7 +16,8 @@ const Rules = {
     const spots = mapId === 'small' ? CONFIG.smallItemCells : CONFIG.itemCells;
     const items = {};
     spots.forEach((key, i) => { items[key] = types[i % types.length]; });
-    return { map: mapId, board, items, turn: 0, turnCount: 0, over: false, message: '', last: null }; // last: 마지막 수
+    const message = `이번 판은 ${CONFIG.players[first].name}이 먼저`; // 첫 수를 두면 사라짐
+    return { map: mapId, board, items, first, turn: first, turnCount: 0, over: false, message, last: null }; // last: 마지막 수
   },
 
   // from 유닛이 갈 수 있는 빈 칸 목록 [{ key, distance }]  (1칸=복제, 2칸=점프)

@@ -95,7 +95,9 @@
   }
 
   function restart() {
-    state = Rules.newState(mapSelect.value);
+    // 한 수라도 둔 판 다음에는 먼저 두는 색을 바꾼다 (판만 바꿔 고를 때는 그대로)
+    const first = state.turnCount > 0 ? 1 - state.first : state.first;
+    state = Rules.newState(mapSelect.value, first);
     selected = null;
     anim = null;
     showResult = true;

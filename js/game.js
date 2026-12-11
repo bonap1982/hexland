@@ -165,12 +165,20 @@
     redraw();
   }
 
+  // 온라인 중에는 화면이 자동으로 꺼지지 않게 한다 (지원하지 않는 브라우저는 그냥 넘어감)
+  async function keepAwake() {
+    if (mySide === null || document.visibilityState !== 'visible') return;
+    try { await navigator.wakeLock?.request('screen'); } catch { /* 절전 모드 등에서는 거절됨 */ }
+  }
+  document.addEventListener('visibilitychange', keepAwake); // 화면에 돌아올 때마다 다시 요청
+
   // 온라인 시작 준비 (side: 0 방 만든 사람, 1 들어온 사람)
   function goOnline(side) {
     mySide = side;
     connected = false;
     restart();
     lobby.hidden = true;
+    keepAwake();
     onlineBtn.textContent = '온라인 끝내기';
     if (side === 1) { resetBtn.hidden = true; mapSelect.disabled = true; } // 새 게임·판 선택은 방 만든 사람만
   }
@@ -187,7 +195,7 @@
     Net.host({
       onWaiting(slot) {
         room = slot;
-        if (!connected) showStatus(`${waiting()}에서 상대를 기다리는 중`);
+        if (!connected) showStatus(`${waiting()}에서 상대를 기다리는 중 · 이 화면을 켜 두세요`);
       },
       onOpen(newOpponent) {
         if (newOpponent) restart(); // 다른 사람이 들어오면 새 판

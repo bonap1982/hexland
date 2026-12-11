@@ -22,6 +22,7 @@ const Net = {
     const peer = new Peer(this.prefix + slot);
     let opened = false;
     this.peer = peer;
+    this.hosting = { handlers, info, slot }; // 다시 등록할 때 사용
     peer.on('open', () => { opened = true; handlers.onWaiting(slot); });
     peer.on('connection', (conn) => this.greet(conn, handlers, info));
     peer.on('error', (e) => {
@@ -32,6 +33,14 @@ const Net = {
       } else handlers.onError(e.type);
     });
     this.keepAlive(peer);
+  },
+
+  // 휴대폰에서 다른 앱에 다녀오면 연결이 말없이 끊길 수 있어, 상대가 없으면 방을 새로 등록
+  rehost() {
+    if (!this.hosting || this.conn?.open) return;
+    const { handlers, info, slot } = this.hosting;
+    this.peer?.destroy();
+    this.host(handlers, info, slot);
   },
 
   // 찾아온 연결의 첫 말을 듣고 처리: 목록 확인(probe) 또는 입장(hello)
@@ -134,11 +143,17 @@ const Net = {
 
   // 연결을 모두 정리 (끊김 알림 없이)
   close() {
+    this.hosting = null;
     this.conn = null;
     this.peer?.destroy();
     this.peer = null;
   },
 };
+
+// 게임 화면으로 돌아오면 방을 다시 등록
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') Net.rehost();
+});
 
 // 창을 닫거나 새로고침하면 상대에게 바로 알린다
 window.addEventListener('pagehide', () => Net.send({ type: 'bye' }));

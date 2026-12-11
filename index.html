@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>육각 땅따먹기</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="app">
+    <!-- 온라인 대전 안내와 초대 링크 (온라인일 때만 보임) -->
+    <div id="onlineBox" hidden>
+      <p id="netStatus"></p>
+      <div id="linkRow" hidden>
+        <input id="link" type="text" readonly>
+        <button id="copyBtn" type="button">복사</button>
+      </div>
+    </div>
+    <canvas id="game"></canvas>
+    <div id="buttons">
+      <button id="resetBtn" type="button">새 게임</button>
+      <button id="onlineBtn" type="button">온라인 방 만들기</button>
+    </div>
+  </main>
+
+  <!-- 순서가 중요: 설정 → 육각 계산 → 규칙 → 그리기 → 입력 → 총괄 -->
+  <script src="js/config.js"></script>
+  <script src="js/hex.js"></script>
+  <script src="js/rules.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/input.js"></script>
+  <script src="js/vendor/peerjs.min.js"></script> <!-- 외부 라이브러리: PeerJS 1.5.4 -->
+  <script src="js/net.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>

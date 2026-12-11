@@ -40,12 +40,17 @@ const Render = {
     const turnName = CONFIG.players[state.turn].name;
     let line = `${turnName} 차례`;
     if (mySide !== null) line = state.turn === mySide ? `내 차례 (${turnName})` : `상대 차례 (${turnName})`;
+    let band = CONFIG.players[state.turn].color; // 띠 색: 지금 차례인 색
     if (state.over) {
       const w = Rules.winner(state);
       line = w < 0 ? '무승부!' : `${CONFIG.players[w].name} 승리!`;
+      band = w < 0 ? '#4a5263' : CONFIG.players[w].color; // 끝나면 이긴 색
     }
-    this.text(ctx, line, CONFIG.width / 2, 78, 20, state.over ? '#ffd866' : '#e2e8f0');
-    if (state.message) this.text(ctx, state.message, CONFIG.width / 2, 102, 14, '#ffd866');
+    // 눈에 띄도록 가로로 긴 색 띠 위에 흰 글씨
+    ctx.fillStyle = band;
+    ctx.fillRect(20, 64, CONFIG.width - 40, 34);
+    this.text(ctx, line, CONFIG.width / 2, 82, 22, '#fff');
+    if (state.message) this.text(ctx, state.message, CONFIG.width / 2, 111, 14, '#ffd866');
   },
 
   // 바뀐 유닛의 움직임. before: 바뀌기 전 모습, t: 진행 정도(0~1)

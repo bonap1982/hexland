@@ -98,8 +98,9 @@ const Rules = {
     state.message = '';
     const next = 1 - state.turn;
     const count = this.count(state);
-    if (count[next] === 0 || state.turnCount >= CONFIG.turnLimit) {
-      state.over = true; // 상대 유닛이 모두 없어졌거나 턴 제한
+    const full = Object.values(state.board).every((u) => u !== null); // 빈 칸이 하나도 없음 (막힌 칸은 제외)
+    if (full || count[next] === 0 || state.turnCount >= CONFIG.turnLimit) {
+      state.over = true; // 판이 가득 찼거나, 상대 유닛이 모두 없어졌거나, 턴 제한
     } else if (this.canAct(state, next)) {
       state.turn = next;
     } else if (this.canAct(state, state.turn)) {

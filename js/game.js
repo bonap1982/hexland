@@ -17,6 +17,7 @@
   let connected = false;
   let showResult = true; // 게임이 끝났을 때 결과 카드를 보일지
   const soundBtn = document.getElementById('soundBtn');
+  const mapSelect = document.getElementById('mapSelect');
 
   const redraw = () => Render.draw(ctx, state, selected, anim, mySide, showResult);
 
@@ -83,7 +84,7 @@
   }
 
   function restart() {
-    state = Rules.newState();
+    state = Rules.newState(mapSelect.value);
     selected = null;
     anim = null;
     showResult = true;
@@ -106,11 +107,19 @@
     redraw();
   });
 
-  resetBtn.addEventListener('click', () => {
-    // 게임 중에 잘못 눌러 판이 날아가지 않게 한 번 확인
-    if (state.turnCount > 0 && !state.over && !confirm('지금 판을 버리고 새로 시작할까요?')) return;
+  // 게임 중에 잘못 눌러 판이 날아가지 않게 한 번 확인하고 새로 시작
+  function newGame() {
+    if (state.turnCount > 0 && !state.over && !confirm('지금 판을 버리고 새로 시작할까요?')) return false;
     restart();
     Net.send({ type: 'sync', state });
+    return true;
+  }
+  resetBtn.addEventListener('click', newGame);
+
+  // 판 고르기: 고르면 바로 그 판으로 새 게임 (취소하면 원래 판 이름으로 되돌림)
+  for (const [id, map] of Object.entries(CONFIG.maps)) mapSelect.add(new Option(map.name, id));
+  mapSelect.addEventListener('change', () => {
+    if (!newGame()) mapSelect.value = state.map;
   });
 
   // ── 온라인 대전 ──────────────────────────────
@@ -128,6 +137,7 @@
     if (data?.type === 'sync' && mySide === 1) {
       // 방 만든 쪽의 판을 그대로 받는다 (입장, 새 게임)
       state = data.state;
+      mapSelect.value = state.map; // 방 만든 사람이 고른 판 이름 표시
       selected = null;
       anim = null;
       showResult = true;
@@ -175,7 +185,7 @@
     connected = false;
     restart();
     onlineBtn.textContent = '온라인 끝내기';
-    if (side === 1) resetBtn.hidden = true; // 새 게임은 방 만든 사람만
+    if (side === 1) { resetBtn.hidden = true; mapSelect.disabled = true; } // 새 게임·판 선택은 방 만든 사람만
   }
 
   onlineBtn.addEventListener('click', () => {
@@ -201,7 +211,9 @@
 
   // 기기 화면에 맞춰 비율을 유지하며 크기 조절(글자가 흐려지지 않게 배율 적용)
   function resize() {
-    const reserved = 72 + (onlineBox.hidden ? 0 : onlineBox.offsetHeight + 8);
+    // 버튼이 두 줄이 될 수 있어 실제 높이를 잰다
+    const buttonsHeight = document.getElementById('buttons').offsetHeight;
+    const reserved = buttonsHeight + 24 + (onlineBox.hidden ? 0 : onlineBox.offsetHeight + 8);
     const scale = Math.min((window.innerWidth - 8) / CONFIG.width, (window.innerHeight - reserved) / CONFIG.height);
     const dpr = window.devicePixelRatio || 1;
     canvas.style.width = `${CONFIG.width * scale}px`;

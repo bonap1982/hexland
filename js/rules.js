@@ -2,13 +2,15 @@
 // state.board['q,r'] 는 빈 칸이면 null, 유닛이 있으면 { owner, level }
 const Rules = {
   // 새 게임: 판의 바깥 꼭짓점 6곳에 두 색을 번갈아 놓는다
-  newState() {
+  // 막힌 칸은 board에 아예 넣지 않는다 (놓을 수 없고, 점프로 넘어가는 것은 가능)
+  newState(mapId = 'standard') {
+    const map = CONFIG.maps[mapId];
     const board = {};
-    for (const c of Hex.allCells(CONFIG.boardRadius)) board[c.key] = null;
+    for (const c of Hex.allCells(map.radius)) if (!map.blocked.includes(c.key)) board[c.key] = null;
     Hex.directions.forEach(([q, r], i) => {
-      board[Hex.key(q * CONFIG.boardRadius, r * CONFIG.boardRadius)] = { owner: i % 2, level: 1 };
+      board[Hex.key(q * map.radius, r * map.radius)] = { owner: i % 2, level: 1 };
     });
-    return { board, turn: 0, turnCount: 0, over: false, message: '', last: null }; // last: 마지막 수
+    return { map: mapId, board, turn: 0, turnCount: 0, over: false, message: '', last: null }; // last: 마지막 수
   },
 
   // from 유닛이 갈 수 있는 빈 칸 목록 [{ key, distance }]  (1칸=복제, 2칸=점프)

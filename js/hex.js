@@ -3,6 +3,15 @@ const Hex = {
   // 6방향
   directions: [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]],
 
+  // 지금 화면에 그리는 판의 크기
+  radius: 4,
+  size: 25,
+  use(mapId) {
+    const map = CONFIG.maps[mapId] || CONFIG.maps.standard;
+    this.radius = map.radius;
+    this.size = map.size;
+  },
+
   // 칸 이름표: 'q,r'
   key(q, r) {
     return `${q},${r}`;
@@ -30,7 +39,7 @@ const Hex = {
 
   // 칸 중심의 화면 좌표
   toPixel(q, r) {
-    const s = CONFIG.hexSize;
+    const s = this.size;
     return {
       x: CONFIG.width / 2 + s * Math.sqrt(3) * (q + r / 2),
       y: CONFIG.boardCenterY + s * 1.5 * r,

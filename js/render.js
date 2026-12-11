@@ -70,7 +70,7 @@ const Render = {
     ctx.save();
     ctx.translate(x + shift, y);
     ctx.scale(scaleX * scale, scale);
-    this.hex(ctx, 0, 0, CONFIG.hexSize - 1.5, CONFIG.players[shown.owner].color, '#fff', 2);
+    this.hex(ctx, 0, 0, Hex.size - 1.5, CONFIG.players[shown.owner].color, '#fff', 2);
     this.text(ctx, CONFIG.emojis[shown.level - 1], 0, 1, 22, '#fff');
     ctx.restore();
   },
@@ -84,7 +84,7 @@ const Render = {
     ctx.beginPath();
     for (let i = 0; i < 6; i++) {
       const a = (Math.PI / 180) * (60 * i - 90);
-      ctx.lineTo(to.x + (CONFIG.hexSize - 3) * Math.cos(a), to.y + (CONFIG.hexSize - 3) * Math.sin(a));
+      ctx.lineTo(to.x + (Hex.size - 3) * Math.cos(a), to.y + (Hex.size - 3) * Math.sin(a));
     }
     ctx.closePath();
     ctx.strokeStyle = '#ffe27a';
@@ -108,7 +108,7 @@ const Render = {
     const level = type === 'merge' ? unit.level - 1 : unit.level; // 합치기 전 레벨로 이동
     const x = a.x + (b.x - a.x) * p;
     const y = a.y + (b.y - a.y) * p - lift;
-    this.hex(ctx, x, y, CONFIG.hexSize - 1.5, CONFIG.players[unit.owner].color, '#fff', 2);
+    this.hex(ctx, x, y, Hex.size - 1.5, CONFIG.players[unit.owner].color, '#fff', 2);
     this.text(ctx, CONFIG.emojis[level - 1], x, y + 1, 22, '#fff');
   },
 
@@ -131,15 +131,21 @@ const Render = {
 
   // 화면 전체 (selected: 고른 유닛의 칸, anim: 진행 중인 애니메이션. 없으면 null)
   draw(ctx, state, selected, anim, mySide, showResult) {
+    Hex.use(state.map); // 고른 판에 맞춰 크기 설정
     ctx.fillStyle = '#1d2430';
     ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
     this.header(ctx, state, mySide);
 
     // 고른 유닛이 갈 수 있는 칸: 칸 이름표 → 거리
     const reach = new Map(selected ? Rules.targets(state, selected).map((t) => [t.key, t.distance]) : []);
-    for (const c of Hex.allCells(CONFIG.boardRadius)) {
+    for (const c of Hex.allCells(Hex.radius)) {
       const { x, y } = Hex.toPixel(c.q, c.r);
       const u = state.board[c.key];
+      if (u === undefined) { // 막힌 칸: 어둡게 칠하고 작은 바위 표시
+        this.hex(ctx, x, y, Hex.size - 1.5, '#10141b', '#262d3a', 1.5);
+        this.text(ctx, CONFIG.maps[state.map].icon || '🪨', x, y + 1, 18, '#fff');
+        continue;
+      }
       const d = reach.get(c.key);
       const moving = anim?.changes.has(c.key); // 움직이는 칸은 바닥을 빈 칸 색으로
       let fill = u && !moving ? CONFIG.players[u.owner].color : '#2b3546';
@@ -149,10 +155,10 @@ const Render = {
       let width = 1.5;
       if (selected && Rules.canMerge(state, selected, c.key)) { stroke = '#ffd866'; width = 4; } // 합칠 수 있는 유닛
       if (c.key === selected) { stroke = '#fff'; width = 4; }
-      this.hex(ctx, x, y, CONFIG.hexSize - 1.5, fill, stroke, width);
+      this.hex(ctx, x, y, Hex.size - 1.5, fill, stroke, width);
       // 아직 도착하지 않은 칸은 비워서 그림
       const arriving = anim && anim.slide < 1 && c.key === anim.move.to && !moving;
-      if (arriving) this.hex(ctx, x, y, CONFIG.hexSize - 1.5, '#2b3546', '#4a5568', 1.5);
+      if (arriving) this.hex(ctx, x, y, Hex.size - 1.5, '#2b3546', '#4a5568', 1.5);
       else if (u && !moving) this.text(ctx, CONFIG.emojis[u.level - 1], x, y + 1, 22, '#fff');
     }
 

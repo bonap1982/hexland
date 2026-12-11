@@ -5,9 +5,18 @@ const CONFIG = {
   height: 520,
 
   // 판
-  boardRadius: 4,   // 가운데에서 가장자리까지 칸 수 (4면 61칸)
-  hexSize: 25,      // 육각형 크기(중심에서 꼭짓점까지)
   boardCenterY: 300,
+  // radius: 가운데에서 가장자리까지 칸 수, size: 육각형 크기, blocked: 막힌 칸('q,r')
+  maps: {
+    standard: { name: '기본', radius: 4, size: 25, blocked: [] },
+    small: { name: '작은 판', radius: 3, size: 31, blocked: [] },
+    pond: { name: '연못', radius: 4, size: 25, icon: '💧', blocked:['0,0', '1,0', '1,-1', '0,-1', '-1,0', '-1,1', '0,1'] },
+    fork: {
+      name: '갈림길', radius: 4, size: 25,
+      // 가운데와, 여섯 방향의 2~3번째 칸 (두 색에 똑같은 조건)
+      blocked: ['0,0', '2,0', '3,0', '2,-2', '3,-3', '0,-2', '0,-3', '-2,0', '-3,0', '-2,2', '-3,3', '0,2', '0,3'],
+    },
+  },
 
   // 게임
   maxMove: 2,       // 한 번에 갈 수 있는 최대 칸 수

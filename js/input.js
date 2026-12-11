@@ -2,9 +2,9 @@
 const Input = {
   // 화면 위치에서 가장 가까운 칸 이름표 (판 밖이면 null)
   findCell(x, y) {
-    for (const c of Hex.allCells(CONFIG.boardRadius)) {
+    for (const c of Hex.allCells(Hex.radius)) {
       const p = Hex.toPixel(c.q, c.r);
-      if (Math.hypot(p.x - x, p.y - y) <= CONFIG.hexSize * 0.87) return c.key;
+      if (Math.hypot(p.x - x, p.y - y) <= Hex.size * 0.87) return c.key;
     }
     return null;
   },

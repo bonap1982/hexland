@@ -23,7 +23,9 @@ html, body {
 }
 #game { touch-action: none; border-radius: 12px; }
 [hidden] { display: none !important; }
-#buttons { display: flex; gap: 8px; }
+#buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 0 8px; }
+#mapSelect { height: 48px; padding: 0 8px; border: 0; border-radius: 12px; background: #4a5263; color: #fff; font-size: 16px; font-weight: bold; }
+#mapSelect:disabled { opacity: 0.6; }
 #onlineBox { width: min(100% - 16px, 420px); text-align: center; color: #e2e8f0; font-size: 14px; }
 #linkRow { display: flex; gap: 6px; margin-top: 4px; }
 #link {

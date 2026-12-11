@@ -10,7 +10,12 @@ const Rules = {
     Hex.directions.forEach(([q, r], i) => {
       board[Hex.key(q * map.radius, r * map.radius)] = { owner: i % 2, level: 1 };
     });
-    return { map: mapId, board, turn: 0, turnCount: 0, over: false, message: '', last: null }; // last: 마지막 수
+    // 아이템 칸 배치: 폭탄·질주·방패가 차례로 두 번씩
+    const types = Object.keys(CONFIG.items);
+    const spots = mapId === 'small' ? CONFIG.smallItemCells : CONFIG.itemCells;
+    const items = {};
+    spots.forEach((key, i) => { items[key] = types[i % types.length]; });
+    return { map: mapId, board, items, turn: 0, turnCount: 0, over: false, message: '', last: null }; // last: 마지막 수
   },
 
   // from 유닛이 갈 수 있는 빈 칸 목록 [{ key, distance }]  (1칸=복제, 2칸=점프)
@@ -19,7 +24,7 @@ const Rules = {
     return Object.keys(state.board)
       .filter((key) => state.board[key] === null)
       .map((key) => ({ key, distance: Hex.distance(from, key) }))
-      .filter((t) => t.distance <= CONFIG.maxMove);
+      .filter((t) => t.distance <= (state.board[from].item === 'dash' ? CONFIG.dashMove : CONFIG.maxMove));
   },
 
   // 두 유닛을 합칠 수 있는지: 맞닿은 같은 편, 같은 레벨, 최고 레벨 미만
@@ -55,26 +60,35 @@ const Rules = {
     const target = this.targets(state, from).find((t) => t.key === to);
     if (!target) return false;
 
+    // 폭탄·질주는 이번 이동에 쓰고 사라진다 (방패는 유지)
+    const used = unit.item === 'bomb' || unit.item === 'dash' ? unit.item : null;
+    if (used) delete unit.item;
+
     if (target.distance === 1) {
-      state.board[to] = { owner: unit.owner, level: 1 }; // 복제: 원래 유닛은 남음
+      state.board[to] = { owner: unit.owner, level: 1 }; // 복제: 원래 유닛은 남음, 새 유닛은 능력 없음
     } else {
-      state.board[to] = unit;                            // 점프: 원래 칸은 비움
+      state.board[to] = unit;                            // 점프: 원래 칸은 비움, 방패는 가져감
       state.board[from] = null;
     }
-    this.attack(state, to);
+    this.attack(state, to, used === 'bomb' ? CONFIG.bombRange : 1);
+    // 아이템 칸에 도착하면 획득 (이미 가진 것은 바뀜)
+    if (state.items[to]) {
+      state.board[to].item = state.items[to];
+      delete state.items[to];
+    }
     state.last = { from, to, type: target.distance === 1 ? 'clone' : 'jump' };
     this.endTurn(state);
     return true;
   },
 
-  // 도착한 칸에 맞닿은 상대 유닛: Lv1은 색이 바뀌고, Lv2 이상은 레벨만 1 감소
-  attack(state, at) {
-    const [q, r] = at.split(',').map(Number);
-    for (const [dq, dr] of Hex.directions) {
-      const u = state.board[Hex.key(q + dq, r + dr)];
-      if (!u || u.owner === state.turn) continue;
-      if (u.level > 1) u.level--;
-      else u.owner = state.turn;
+  // 도착한 칸에서 range 안의 상대 유닛: 방패가 있으면 방패만 깨지고,
+  // Lv2 이상은 레벨만 1 감소, Lv1은 색이 바뀐다 (능력도 사라짐)
+  attack(state, at, range = 1) {
+    for (const [key, u] of Object.entries(state.board)) {
+      if (!u || u.owner === state.turn || Hex.distance(at, key) > range) continue;
+      if (u.item === 'shield') delete u.item;
+      else if (u.level > 1) u.level--;
+      else { u.owner = state.turn; delete u.item; }
     }
   },
 

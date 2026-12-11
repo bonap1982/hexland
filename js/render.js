@@ -53,6 +53,12 @@ const Render = {
     if (state.message) this.text(ctx, state.message, CONFIG.width / 2, 111, 14, '#ffd866');
   },
 
+  // 유닛 얼굴: 레벨 이모지 + 가진 아이템은 오른쪽 아래에 작게
+  face(ctx, x, y, level, item) {
+    this.text(ctx, CONFIG.emojis[level - 1], x, y + 1, 22, '#fff');
+    if (item) this.text(ctx, CONFIG.items[item].icon, x + Hex.size * 0.4, y + Hex.size * 0.4, 14, '#fff');
+  },
+
   // 바뀐 유닛의 움직임. before: 바뀌기 전 모습, t: 진행 정도(0~1)
   animatedUnit(ctx, x, y, now, before, t) {
     let shown = now;
@@ -62,7 +68,7 @@ const Render = {
     if (before.owner !== now.owner) {            // 색 바뀜: 카드처럼 뒤집기
       scaleX = Math.max(0.05, Math.abs(1 - 2 * t));
       if (t < 0.5) shown = before;
-    } else if (now.level < before.level) {       // 방어(레벨 감소): 좌우로 흔들기
+    } else if (now.level < before.level || (now.level === before.level && before.item === 'shield')) { // 방어: 좌우로 흔들기
       shift = Math.sin(t * Math.PI * 6) * 4 * (1 - t);
     } else {                                     // 합치기(레벨 증가): 커졌다 돌아오기
       scale = 1 + 0.3 * Math.sin(t * Math.PI);
@@ -71,7 +77,7 @@ const Render = {
     ctx.translate(x + shift, y);
     ctx.scale(scaleX * scale, scale);
     this.hex(ctx, 0, 0, Hex.size - 1.5, CONFIG.players[shown.owner].color, '#fff', 2);
-    this.text(ctx, CONFIG.emojis[shown.level - 1], 0, 1, 22, '#fff');
+    this.face(ctx, 0, 0, shown.level, shown.item);
     ctx.restore();
   },
 
@@ -109,7 +115,9 @@ const Render = {
     const x = a.x + (b.x - a.x) * p;
     const y = a.y + (b.y - a.y) * p - lift;
     this.hex(ctx, x, y, Hex.size - 1.5, CONFIG.players[unit.owner].color, '#fff', 2);
-    this.text(ctx, CONFIG.emojis[level - 1], x, y + 1, 22, '#fff');
+    // 방금 주운 아이템은 도착한 뒤에 보인다
+    const item = type === 'merge' || anim.pickup ? null : unit.item;
+    this.face(ctx, x, y, level, item);
   },
 
   // 게임 결과 카드
@@ -150,7 +158,7 @@ const Render = {
       const moving = anim?.changes.has(c.key); // 움직이는 칸은 바닥을 빈 칸 색으로
       let fill = u && !moving ? CONFIG.players[u.owner].color : '#2b3546';
       if (d === 1) fill = '#4d7a4f'; // 1칸: 복제(초록)
-      if (d === 2) fill = '#7a6a35'; // 2칸: 점프(노랑)
+      if (d >= 2) fill = '#7a6a35'; // 2~3칸: 점프(노랑)
       let stroke = '#4a5568';
       let width = 1.5;
       if (selected && Rules.canMerge(state, selected, c.key)) { stroke = '#ffd866'; width = 4; } // 합칠 수 있는 유닛
@@ -159,7 +167,16 @@ const Render = {
       // 아직 도착하지 않은 칸은 비워서 그림
       const arriving = anim && anim.slide < 1 && c.key === anim.move.to && !moving;
       if (arriving) this.hex(ctx, x, y, Hex.size - 1.5, '#2b3546', '#4a5568', 1.5);
-      else if (u && !moving) this.text(ctx, CONFIG.emojis[u.level - 1], x, y + 1, 22, '#fff');
+      else if (u && !moving) this.face(ctx, x, y, u.level, u.item);
+
+      // 아이템 칸 (주워 가는 중이면 도착할 때까지 남겨 둠)
+      const item = state.items[c.key] || (arriving && anim.pickup);
+      if (item) {
+        ctx.setLineDash([3, 3]);
+        this.hex(ctx, x, y, Hex.size - 5, 'rgba(255,216,102,0.18)', '#ffd866', 1.5);
+        ctx.setLineDash([]);
+        this.text(ctx, CONFIG.items[item].icon, x, y + 1, 18, '#fff');
+      }
     }
 
     // 움직이는 유닛은 모든 칸을 그린 뒤 맨 위에 (옆 칸에 잘리지 않게)
@@ -180,7 +197,12 @@ const Render = {
     if (!state.over) {
       const waiting = mySide !== null && state.turn !== mySide;
       this.text(ctx, selected ? '초록: 복제 · 노랑: 점프 · 노란 테두리: 합치기' : waiting ? '상대가 두기를 기다리는 중' : '내 유닛을 누르세요',
-        CONFIG.width / 2, CONFIG.height - 22, 14, '#8b96a8');
+        CONFIG.width / 2, CONFIG.height - 18, 14, '#8b96a8');
+      // 고른 유닛의 능력 설명, 고르기 전에는 아이템 안내
+      const item = selected && CONFIG.items[state.board[selected]?.item];
+      const help = item ? `${item.icon} ${item.name}: ${item.help}`
+        : Object.values(CONFIG.items).map((i) => `${i.icon}${i.name}`).join('  ');
+      this.text(ctx, help, CONFIG.width / 2, CONFIG.height - 42, 13, item ? '#ffd866' : '#8b96a8');
     } else if (showResult && !anim) {
       this.result(ctx, state, mySide);
     }

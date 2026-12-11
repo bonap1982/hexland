@@ -27,14 +27,17 @@
   // 행동(이동·머지) 전후를 비교해 바뀐 유닛만 움직여 보여준다. 성공하면 true
   function act(action) {
     const before = new Map(Object.entries(state.board).map(([k, u]) => [k, u && { ...u }]));
+    const itemsBefore = { ...state.items };
     if (!action()) return false;
     const changes = new Map();
     for (const [key, old] of before) {
       const u = state.board[key];
-      if (old && u && (old.owner !== u.owner || old.level !== u.level)) changes.set(key, old);
+      const brokeShield = old?.item === 'shield' && u && u.item !== 'shield';
+      if (old && u && (old.owner !== u.owner || old.level !== u.level || brokeShield)) changes.set(key, old);
     }
     // slide: 옮겨 가는 정도, t: 뒤집히는 정도 (0~1)
-    const current = { changes, move: state.last, slide: 0, t: 0 };
+    const pickup = itemsBefore[state.last.to]; // 이번 수에 주운 아이템
+    const current = { changes, move: state.last, pickup, slide: 0, t: 0 };
     const finished = state.over; // 이 수로 게임이 끝났는지
     anim = current;
     showResult = true;
@@ -48,7 +51,11 @@
       const passed = performance.now() - start;
       current.slide = Math.min(1, passed / CONFIG.slideMs);
       current.t = Math.min(1, Math.max(0, passed - CONFIG.slideMs) / CONFIG.animationMs);
-      if (!impact && current.slide === 1) { impact = true; hit(changes); }
+      if (!impact && current.slide === 1) {
+        impact = true;
+        hit(changes);
+        if (pickup) Sound.play('item');
+      }
       if (passed >= duration) {
         anim = null;
         if (finished) Sound.play('win');
@@ -67,7 +74,7 @@
     if (list.some(([key, old]) => old.owner !== state.board[key].owner)) {
       Sound.play('capture');
       Sound.vibrate([40, 40, 40]);
-    } else if (list.some(([key, old]) => state.board[key].level < old.level)) {
+    } else if (list.some(([key, old]) => state.board[key].level < old.level || (old.item === 'shield' && !state.board[key].item))) {
       Sound.play('shield');
       Sound.vibrate(80);
     } else {

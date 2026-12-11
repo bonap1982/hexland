@@ -15,22 +15,36 @@
 </head>
 <body>
   <main id="app">
-    <!-- 온라인 대전 안내와 초대 링크 (온라인일 때만 보임) -->
+    <!-- 온라인 대전 안내 (온라인일 때만 보임) -->
     <div id="onlineBox" hidden>
       <p id="netStatus"></p>
-      <div id="linkRow" hidden>
-        <input id="link" type="text" readonly>
-        <button id="copyBtn" type="button">복사</button>
-      </div>
     </div>
     <canvas id="game"></canvas>
     <div id="buttons">
       <select id="mapSelect" aria-label="판 고르기"></select>
       <button id="resetBtn" type="button">새 게임</button>
-      <button id="onlineBtn" type="button">온라인 방 만들기</button>
+      <button id="onlineBtn" type="button">온라인 대전</button>
       <button id="soundBtn" type="button" aria-label="소리 켜고 끄기">🔊</button>
     </div>
   </main>
+
+  <!-- 방 만들기와 방 목록 창 -->
+  <div id="lobby" hidden>
+    <div class="panel">
+      <h2>온라인 대전</h2>
+      <div class="row">
+        <input id="password" type="text" inputmode="numeric" maxlength="4" placeholder="비밀번호 4자리(선택)" autocomplete="off">
+        <button id="createBtn" type="button">방 만들기</button>
+      </div>
+      <div class="row">
+        <strong>열린 방</strong>
+        <button id="refreshBtn" type="button">새로고침</button>
+      </div>
+      <p id="lobbyStatus"></p>
+      <ul id="roomList"></ul>
+      <button id="closeBtn" type="button">닫기</button>
+    </div>
+  </div>
 
   <!-- 순서가 중요: 설정 → 육각 계산 → 규칙 → 그리기 → 입력 → 총괄 -->
   <script src="js/config.js"></script>

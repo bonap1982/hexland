@@ -6,9 +6,13 @@
   const onlineBtn = document.getElementById('onlineBtn');
   const onlineBox = document.getElementById('onlineBox');
   const netStatus = document.getElementById('netStatus');
-  const linkRow = document.getElementById('linkRow');
-  const linkInput = document.getElementById('link');
-  const copyBtn = document.getElementById('copyBtn');
+  const lobby = document.getElementById('lobby');
+  const lobbyStatus = document.getElementById('lobbyStatus');
+  const roomList = document.getElementById('roomList');
+  const passwordInput = document.getElementById('password');
+  const createBtn = document.getElementById('createBtn');
+  const refreshBtn = document.getElementById('refreshBtn');
+  const closeBtn = document.getElementById('closeBtn');
 
   let state = Rules.newState();
   let selected = null; // 지금 고른 유닛의 칸
@@ -131,11 +135,9 @@
 
   // ── 온라인 대전 ──────────────────────────────
 
-  function showStatus(text, link) {
+  function showStatus(text) {
     onlineBox.hidden = false;
     netStatus.textContent = text;
-    linkRow.hidden = !link;
-    if (link) linkInput.value = link;
     resize();
   }
 
@@ -163,59 +165,137 @@
     redraw();
   }
 
-  const handlers = (link) => ({
-    onWaiting() {
-      if (!connected) showStatus('아래 링크를 상대에게 보내고 기다려 주세요', link);
-    },
-    onOpen() {
-      setConnected(true);
-      if (mySide === 0) Net.send({ type: 'sync', state }); // 상대에게 현재 판 보내기
-      showStatus(`연결됨 · 나는 ${CONFIG.players[mySide].name}`);
-    },
-    onData: receive,
-    onClose() {
-      setConnected(false);
-      if (mySide === 0) showStatus('상대 연결이 끊겼습니다. 같은 링크로 다시 들어오면 이어서 합니다', link);
-      else showStatus('연결이 끊겼습니다. 받은 링크를 다시 열어 주세요');
-    },
-    onError(type) {
-      if (connected) return; // 이미 연결된 뒤의 연결 서버 오류는 게임에 영향 없음
-      showStatus(type === 'peer-unavailable'
-        ? '방을 찾을 수 없습니다. 방을 만든 사람의 화면이 켜져 있는지 확인해 주세요'
-        : `연결에 실패했습니다. 인터넷이나 회사망 차단을 확인해 주세요 (${type})`);
-    },
-  });
-
   // 온라인 시작 준비 (side: 0 방 만든 사람, 1 들어온 사람)
   function goOnline(side) {
     mySide = side;
     connected = false;
     restart();
+    lobby.hidden = true;
     onlineBtn.textContent = '온라인 끝내기';
     if (side === 1) { resetBtn.hidden = true; mapSelect.disabled = true; } // 새 게임·판 선택은 방 만든 사람만
   }
+
+  // 방 만들기
+  createBtn.addEventListener('click', () => {
+    const password = passwordInput.value.trim();
+    if (password && !/^\d{4}$/.test(password)) return (lobbyStatus.textContent = '비밀번호는 숫자 4자리이거나 비워 두세요');
+    if (state.turnCount > 0 && !state.over && !confirm('지금 판을 버리고 온라인 방을 만들까요?')) return;
+    goOnline(0);
+    showStatus('방을 만드는 중…');
+    let room = 0;
+    const waiting = () => `${room}번 방${password ? ' 🔒' : ''}`;
+    Net.host({
+      onWaiting(slot) {
+        room = slot;
+        if (!connected) showStatus(`${waiting()}에서 상대를 기다리는 중`);
+      },
+      onOpen(newOpponent) {
+        if (newOpponent) restart(); // 다른 사람이 들어오면 새 판
+        setConnected(true);
+        Net.send({ type: 'sync', state }); // 상대에게 현재 판 보내기
+        showStatus(`${waiting()} 연결됨 · 나는 ${CONFIG.players[0].name}`);
+      },
+      onData: receive,
+      onClose() {
+        setConnected(false);
+        showStatus(`상대 연결이 끊겼습니다. ${waiting()}에서 기다리는 중`);
+      },
+      onReject() {},
+      onError(type) {
+        if (connected) return; // 이미 연결된 뒤의 연결 서버 오류는 게임에 영향 없음
+        showStatus(type === 'rooms-full' ? '빈 방이 없습니다. 잠시 뒤 다시 해 주세요'
+          : `연결에 실패했습니다. 인터넷이나 회사망 차단을 확인해 주세요 (${type})`);
+      },
+    }, () => ({ map: state.map, password }));
+  });
+
+  // 방에 들어가기: 첫 판을 받아야 입장이 끝난 것
+  function joinRoom(room) {
+    let password = '';
+    if (room.locked && !room.mine) {
+      password = (prompt(`${room.slot}번 방의 비밀번호 4자리를 입력하세요`) || '').trim();
+      if (!password) return;
+    }
+    let joined = false;
+    const fail = (message) => {
+      Net.close();
+      clearTimeout(timer);
+      lobbyStatus.textContent = message;
+      createBtn.disabled = false;
+    };
+    const timer = setTimeout(() => fail('접속에 실패했습니다. 목록을 새로고침해 주세요'), 15000);
+    createBtn.disabled = true;
+    roomList.textContent = '';
+    lobbyStatus.textContent = `${room.slot}번 방에 접속하는 중…`;
+    Net.join(room.slot, password, {
+      onData(data) {
+        if (!joined && data?.type === 'sync') {
+          joined = true;
+          clearTimeout(timer);
+          goOnline(1);
+          connected = true;
+          showStatus(`${room.slot}번 방 연결됨 · 나는 ${CONFIG.players[1].name}`);
+        }
+        if (joined) receive(data);
+      },
+      onReject(reason) {
+        fail(reason === 'password' ? '비밀번호가 다릅니다. 새로고침 후 다시 해 주세요' : '이미 두 명이 있는 방입니다');
+      },
+      onClose() {
+        if (!joined) return fail('방이 닫혔습니다. 새로고침해 주세요');
+        setConnected(false);
+        showStatus("연결이 끊겼습니다. '온라인 끝내기' 후 같은 방에 다시 들어가세요");
+      },
+      onError(type) {
+        if (!joined) fail(type === 'peer-unavailable' ? '방이 닫혔습니다. 새로고침해 주세요' : `접속에 실패했습니다 (${type})`);
+      },
+    });
+  }
+
+  // 방 목록 새로 만들기
+  let listing = 0;
+  function refreshRooms() {
+    const ticket = ++listing; // 늦게 도착한 이전 결과는 버림
+    roomList.textContent = '';
+    lobbyStatus.textContent = '방을 찾는 중… (몇 초 걸립니다)';
+    refreshBtn.disabled = true;
+    Net.list((rooms, error) => {
+      if (ticket !== listing) return;
+      refreshBtn.disabled = false;
+      lobbyStatus.textContent = error ? `방 목록을 가져오지 못했습니다 (${error})`
+        : rooms.length ? '' : '열린 방이 없습니다. 방을 만들어 보세요';
+      for (const room of rooms) {
+        const item = document.createElement('li');
+        const label = document.createElement('span');
+        const status = room.mine ? '두던 방' : room.busy ? '대국 중' : '대기 중';
+        label.textContent = `${room.slot}번 방 · ${CONFIG.maps[room.map]?.name || '?'}${room.locked ? ' 🔒' : ''} · ${status}`;
+        const button = document.createElement('button');
+        button.textContent = room.mine ? '이어하기' : '입장';
+        button.disabled = room.busy && !room.mine;
+        button.addEventListener('click', () => joinRoom(room));
+        item.append(label, button);
+        roomList.append(item);
+      }
+    });
+  }
+  refreshBtn.addEventListener('click', refreshRooms);
+
+  closeBtn.addEventListener('click', () => {
+    listing++;
+    Net.close(); // 접속 시도 중이었다면 취소
+    lobby.hidden = true;
+  });
 
   onlineBtn.addEventListener('click', () => {
     if (mySide !== null) {
       if (confirm('온라인 대전을 끝낼까요?')) location.href = location.pathname;
       return;
     }
-    if (typeof Peer === 'undefined') return showStatus('연결 파일(peerjs)을 불러오지 못했습니다');
-    if (state.turnCount > 0 && !state.over && !confirm('지금 판을 버리고 온라인 방을 만들까요?')) return;
-    const code = Net.newCode();
-    const link = `${location.href.split(/[?#]/)[0]}?room=${code}`;
-    goOnline(0);
-    showStatus('방을 만드는 중…');
-    Net.host(code, handlers(link));
+    lobby.hidden = false;
+    createBtn.disabled = false;
+    if (typeof Peer === 'undefined') return (lobbyStatus.textContent = '연결 파일(peerjs)을 불러오지 못했습니다');
+    refreshRooms();
   });
-
-  copyBtn.addEventListener('click', async () => {
-    linkInput.select();
-    try { await navigator.clipboard.writeText(linkInput.value); } catch { document.execCommand('copy'); }
-    copyBtn.textContent = '복사됨';
-    setTimeout(() => (copyBtn.textContent = '복사'), 1500);
-  });
-
   // 기기 화면에 맞춰 비율을 유지하며 크기 조절(글자가 흐려지지 않게 배율 적용)
   function resize() {
     // 버튼이 두 줄이 될 수 있어 실제 높이를 잰다
@@ -245,12 +325,4 @@
 
   window.addEventListener('resize', resize);
   resize();
-
-  // 초대 링크로 들어온 경우 바로 접속
-  const room = new URLSearchParams(location.search).get('room');
-  if (room && typeof Peer !== 'undefined') {
-    goOnline(1);
-    showStatus('방에 접속하는 중…');
-    Net.join(room, handlers());
-  }
 })();

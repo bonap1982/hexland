@@ -8,7 +8,7 @@ const Rules = {
     Hex.directions.forEach(([q, r], i) => {
       board[Hex.key(q * CONFIG.boardRadius, r * CONFIG.boardRadius)] = { owner: i % 2, level: 1 };
     });
-    return { board, turn: 0, turnCount: 0, over: false, message: '' };
+    return { board, turn: 0, turnCount: 0, over: false, message: '', last: null }; // last: 마지막 수
   },
 
   // from 유닛이 갈 수 있는 빈 칸 목록 [{ key, distance }]  (1칸=복제, 2칸=점프)
@@ -33,6 +33,7 @@ const Rules = {
     if (state.over || state.board[from]?.owner !== state.turn || !this.canMerge(state, from, to)) return false;
     state.board[to] = { owner: state.turn, level: state.board[to].level + 1 };
     state.board[from] = null;
+    state.last = { from, to, type: 'merge' };
     this.endTurn(state);
     return true;
   },
@@ -59,6 +60,7 @@ const Rules = {
       state.board[from] = null;
     }
     this.attack(state, to);
+    state.last = { from, to, type: target.distance === 1 ? 'clone' : 'jump' };
     this.endTurn(state);
     return true;
   },

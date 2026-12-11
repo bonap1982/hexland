@@ -15,8 +15,10 @@
   let anim = null;     // 진행 중인 애니메이션 { changes, t }
   let mySide = null;   // 온라인에서 내 색 (0 파랑, 1 빨강). 한 기기 대전이면 null
   let connected = false;
+  let showResult = true; // 게임이 끝났을 때 결과 카드를 보일지
+  const soundBtn = document.getElementById('soundBtn');
 
-  const redraw = () => Render.draw(ctx, state, selected, anim, mySide);
+  const redraw = () => Render.draw(ctx, state, selected, anim, mySide, showResult);
 
   // 지금 이 기기에서 조작해도 되는지
   const myTurn = () => mySide === null || (connected && state.turn === mySide);
@@ -30,21 +32,46 @@
       const u = state.board[key];
       if (old && u && (old.owner !== u.owner || old.level !== u.level)) changes.set(key, old);
     }
-    anim = null;
-    if (changes.size === 0) return true;
-
-    const current = { changes, t: 0 };
+    // slide: 옮겨 가는 정도, t: 뒤집히는 정도 (0~1)
+    const current = { changes, move: state.last, slide: 0, t: 0 };
+    const finished = state.over; // 이 수로 게임이 끝났는지
     anim = current;
+    showResult = true;
+    Sound.play(current.move.type);
+
     const start = performance.now();
+    const duration = CONFIG.slideMs + (changes.size ? CONFIG.animationMs : 0);
+    let impact = false;
     const step = () => {
       if (anim !== current) return; // 새 게임이나 다음 수가 오면 중단
-      current.t = Math.min(1, (performance.now() - start) / CONFIG.animationMs);
-      if (current.t === 1) anim = null;
+      const passed = performance.now() - start;
+      current.slide = Math.min(1, passed / CONFIG.slideMs);
+      current.t = Math.min(1, Math.max(0, passed - CONFIG.slideMs) / CONFIG.animationMs);
+      if (!impact && current.slide === 1) { impact = true; hit(changes); }
+      if (passed >= duration) {
+        anim = null;
+        if (finished) Sound.play('win');
+      }
       redraw();
       if (anim) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
+    redraw();
     return true;
+  }
+
+  // 도착 순간: 상대를 뒤집었는지, 방어에 막혔는지에 따라 소리와 진동
+  function hit(changes) {
+    const list = [...changes];
+    if (list.some(([key, old]) => old.owner !== state.board[key].owner)) {
+      Sound.play('capture');
+      Sound.vibrate([40, 40, 40]);
+    } else if (list.some(([key, old]) => state.board[key].level < old.level)) {
+      Sound.play('shield');
+      Sound.vibrate(80);
+    } else {
+      Sound.vibrate(25);
+    }
   }
 
   // 내 수를 두고, 성공하면 상대에게도 보낸다
@@ -59,11 +86,13 @@
     state = Rules.newState();
     selected = null;
     anim = null;
+    showResult = true;
     redraw();
   }
 
   Input.setup(canvas, (key) => {
-    if (state.over || anim || !myTurn()) return;
+    if (state.over) { showResult = !showResult; redraw(); return; } // 결과 카드 닫기/다시 보기
+    if (anim || !myTurn()) return;
     const from = selected;
     if (from && Rules.canMerge(state, from, key)) {
       selected = null;
@@ -101,6 +130,7 @@
       state = data.state;
       selected = null;
       anim = null;
+      showResult = true;
     } else if ((data?.type === 'move' || data?.type === 'merge') &&
       // 상대 차례이고 순서가 맞을 때만, 규칙 검사를 거쳐 적용
       state.turn !== mySide && data.turnCount === state.turnCount &&
@@ -181,6 +211,18 @@
     ctx.setTransform(canvas.width / CONFIG.width, 0, 0, canvas.height / CONFIG.height, 0, 0);
     redraw();
   }
+
+  // 소리: 처음 누를 때 허용받고, 버튼으로 켜고 끈다
+  Sound.load();
+  const soundLabel = () => (soundBtn.textContent = Sound.muted ? '🔇' : '🔊');
+  soundLabel();
+  window.addEventListener('pointerdown', () => Sound.unlock(), true);
+  window.addEventListener('pointerup', () => Sound.unlock(), true);
+  soundBtn.addEventListener('click', () => {
+    Sound.toggle();
+    soundLabel();
+    Sound.play('clone'); // 켰을 때 확인음
+  });
 
   window.addEventListener('resize', resize);
   resize();

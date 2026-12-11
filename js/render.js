@@ -75,8 +75,62 @@ const Render = {
     ctx.restore();
   },
 
+  // 마지막 수 표시: 출발 칸에는 작은 점, 도착 칸에는 점선 테두리
+  lastMove(ctx, last) {
+    const center = (key) => Hex.toPixel(...key.split(',').map(Number));
+    const to = center(last.to);
+    const from = center(last.from);
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (Math.PI / 180) * (60 * i - 90);
+      ctx.lineTo(to.x + (CONFIG.hexSize - 3) * Math.cos(a), to.y + (CONFIG.hexSize - 3) * Math.sin(a));
+    }
+    ctx.closePath();
+    ctx.strokeStyle = '#ffe27a';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.arc(from.x, from.y, 4, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffe27a';
+    ctx.fill();
+  },
+
+  // 옮겨 가는 중인 유닛 (점프는 살짝 떠서 이동)
+  slidingUnit(ctx, state, anim) {
+    const { from, to, type } = anim.move;
+    const a = Hex.toPixel(...from.split(',').map(Number));
+    const b = Hex.toPixel(...to.split(',').map(Number));
+    const p = anim.slide;
+    const lift = type === 'jump' ? Math.sin(p * Math.PI) * 28 : 0;
+    const unit = state.board[to];
+    const level = type === 'merge' ? unit.level - 1 : unit.level; // 합치기 전 레벨로 이동
+    const x = a.x + (b.x - a.x) * p;
+    const y = a.y + (b.y - a.y) * p - lift;
+    this.hex(ctx, x, y, CONFIG.hexSize - 1.5, CONFIG.players[unit.owner].color, '#fff', 2);
+    this.text(ctx, CONFIG.emojis[level - 1], x, y + 1, 22, '#fff');
+  },
+
+  // 게임 결과 카드
+  result(ctx, state, mySide) {
+    const w = Rules.winner(state);
+    const count = Rules.count(state);
+    let title = w < 0 ? '무승부!' : `${CONFIG.players[w].name} 승리!`;
+    if (mySide !== null && w >= 0) title = w === mySide ? '내가 이겼어요!' : '아쉽게 졌어요';
+    ctx.fillStyle = 'rgba(10,13,18,0.9)';
+    ctx.fillRect(50, 200, CONFIG.width - 100, 200);
+    ctx.strokeStyle = w < 0 ? '#8b96a8' : CONFIG.players[w].color;
+    ctx.lineWidth = 6;
+    ctx.strokeRect(50, 200, CONFIG.width - 100, 200);
+    this.text(ctx, w < 0 ? '🤝' : '🏆', CONFIG.width / 2, 245, 44, '#fff');
+    this.text(ctx, title, CONFIG.width / 2, 300, 30, '#fff');
+    this.text(ctx, `${CONFIG.players[0].name} ${count[0]} : ${count[1]} ${CONFIG.players[1].name}`, CONFIG.width / 2, 340, 20, '#ffd866');
+    this.text(ctx, '판을 누르면 결과를 닫거나 다시 봅니다', CONFIG.width / 2, 376, 13, '#8b96a8');
+  },
+
   // 화면 전체 (selected: 고른 유닛의 칸, anim: 진행 중인 애니메이션. 없으면 null)
-  draw(ctx, state, selected, anim, mySide) {
+  draw(ctx, state, selected, anim, mySide, showResult) {
     ctx.fillStyle = '#1d2430';
     ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
     this.header(ctx, state, mySide);
@@ -96,7 +150,10 @@ const Render = {
       if (selected && Rules.canMerge(state, selected, c.key)) { stroke = '#ffd866'; width = 4; } // 합칠 수 있는 유닛
       if (c.key === selected) { stroke = '#fff'; width = 4; }
       this.hex(ctx, x, y, CONFIG.hexSize - 1.5, fill, stroke, width);
-      if (u && !moving) this.text(ctx, CONFIG.emojis[u.level - 1], x, y + 1, 22, '#fff');
+      // 아직 도착하지 않은 칸은 비워서 그림
+      const arriving = anim && anim.slide < 1 && c.key === anim.move.to && !moving;
+      if (arriving) this.hex(ctx, x, y, CONFIG.hexSize - 1.5, '#2b3546', '#4a5568', 1.5);
+      else if (u && !moving) this.text(ctx, CONFIG.emojis[u.level - 1], x, y + 1, 22, '#fff');
     }
 
     // 움직이는 유닛은 모든 칸을 그린 뒤 맨 위에 (옆 칸에 잘리지 않게)
@@ -104,8 +161,13 @@ const Render = {
       for (const [key, before] of anim.changes) {
         const [q, r] = key.split(',').map(Number);
         const { x, y } = Hex.toPixel(q, r);
-        this.animatedUnit(ctx, x, y, state.board[key], before, anim.t);
+        // 유닛이 도착하기 전에는 바뀌기 전 모습 그대로
+        if (anim.slide < 1) this.animatedUnit(ctx, x, y, before, before, 0);
+        else this.animatedUnit(ctx, x, y, state.board[key], before, anim.t);
       }
+      if (anim.slide < 1) this.slidingUnit(ctx, state, anim);
+    } else if (state.last) {
+      this.lastMove(ctx, state.last);
     }
 
     // 아래쪽 안내
@@ -113,6 +175,8 @@ const Render = {
       const waiting = mySide !== null && state.turn !== mySide;
       this.text(ctx, selected ? '초록: 복제 · 노랑: 점프 · 노란 테두리: 합치기' : waiting ? '상대가 두기를 기다리는 중' : '내 유닛을 누르세요',
         CONFIG.width / 2, CONFIG.height - 22, 14, '#8b96a8');
+    } else if (showResult && !anim) {
+      this.result(ctx, state, mySide);
     }
   },
 };
